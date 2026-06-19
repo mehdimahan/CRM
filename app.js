@@ -1,21 +1,14 @@
-/*********** Firebase Config – جایگزین کنید ***********/
-const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyD8qlpZWPYLNJZZ9bGBCxzrdgTbNxetyVM",
-    authDomain: "my-crm-1b0df.firebaseapp.com",
-    databaseURL: "https://my-crm-1b0df-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "my-crm-1b0df",
-    storageBucket: "my-crm-1b0df.firebasestorage.app",
-    messagingSenderId: "1083197585220",
-    appId: "1:1083197585220:web:9b9a361c9c5988dac64911",
-	measurementId: "G-FGW1DC90PW"
+/************************************
+ * نسخه localStorage پایدار
+ ************************************/
+const KEYS = {
+    SCHEMA: 'crm_schema',
+    DATA: 'crm_data',
+    SETTINGS: 'crm_settings',
+    TRASH: 'crm_trash',
+    LOG: 'crm_log'
 };
-/********************************************************/
 
-// آماده‌سازی Firebase
-firebase.initializeApp(FIREBASE_CONFIG);
-const db = firebase.database();
-
-/* ---------- ساختار پیش‌فرض اولیه ---------- */
 const DEFAULT_MODULES = [
     {
         key: 'ideas', name: 'ایده ها', fields: [
@@ -94,108 +87,60 @@ const DEFAULT_MODULES = [
     }
 ];
 
-/* ---------- متغیرهای سراسری (کش محلی) ---------- */
 let currentModule = 'ideas';
 let editIndex = null;
 let showingSettings = false;
 
-let localSchema = null;
-let localData = {};
-let localSettings = null;
-let localTrash = [];
-let localLog = [];
+function loadFrom(key, defaultValue) {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return defaultValue;
+    try { return JSON.parse(raw); } catch(e) { return defaultValue; }
+}
 
-/* ---------- توابع کمکی Firebase ---------- */
-function loadInitialData() {
-    // Schema
-    db.ref('/schema').once('value').then(snap => {
-        if (!snap.exists()) {
-            db.ref('/schema').set(DEFAULT_MODULES);
-            localSchema = DEFAULT_MODULES;
-        } else {
-            localSchema = snap.val();
-        }
-        db.ref('/schema').on('value', s => {
-            localSchema = s.val() || DEFAULT_MODULES;
-            if (!showingSettings) {
-                renderTabs();
-                renderFilters();
-                renderList();
-            }
-        });
-    });
-
-    // Data
-    db.ref('/data').once('value').then(snap => {
-        localData = snap.val() || {};
-        db.ref('/data').on('value', s => {
-            localData = s.val() || {};
-            if (!showingSettings) {
-                renderList();
-            }
-        });
-    });
-
-    // Settings
-    db.ref('/settings').once('value').then(snap => {
-        const def = { theme:'blue', fontSize:'medium', columnVisibility:{}, searchFields:{} };
-        localSettings = snap.val() || def;
-        applyAppearance();
-        db.ref('/settings').on('value', s => {
-            localSettings = s.val() || def;
-            applyAppearance();
-            if (!showingSettings) renderList();
-        });
-    });
-
-    // Trash
-    db.ref('/trash').once('value').then(snap => {
-        localTrash = snap.val() || [];
-        db.ref('/trash').on('value', s => { localTrash = s.val() || []; });
-    });
-
-    // Log
-    db.ref('/log').once('value').then(snap => {
-        localLog = snap.val() || [];
-        db.ref('/log').on('value', s => { localLog = s.val() || []; });
-    });
+function saveTo(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
 }
 
 function getSchema() {
-    return localSchema || DEFAULT_MODULES;
+    return loadFrom(KEYS.SCHEMA, DEFAULT_MODULES);
 }
+
 function setSchema(schema) {
-    db.ref('/schema').set(schema);
-    localSchema = schema;
+    saveTo(KEYS.SCHEMA, schema);
 }
+
 function getData() {
-    return localData || {};
+    return loadFrom(KEYS.DATA, {});
 }
+
 function setData(data) {
-    db.ref('/data').set(data);
-    localData = data;
+    saveTo(KEYS.DATA, data);
 }
+
 function getSettings() {
-    return localSettings || { theme:'blue', fontSize:'medium', columnVisibility:{}, searchFields:{} };
+    return loadFrom(KEYS.SETTINGS, { theme:'blue', fontSize:'medium', columnVisibility:{}, searchFields:{} });
 }
+
 function setSettings(settings) {
-    db.ref('/settings').set(settings);
-    localSettings = settings;
+    saveTo(KEYS.SETTINGS, settings);
 }
+
 function getTrash() {
-    return localTrash || [];
+    return loadFrom(KEYS.TRASH, []);
 }
+
 function setTrash(trash) {
-    db.ref('/trash').set(trash);
-    localTrash = trash;
+    saveTo(KEYS.TRASH, trash);
 }
+
 function getLog() {
-    return localLog || [];
+    return loadFrom(KEYS.LOG, []);
 }
+
 function setLog(log) {
-    db.ref('/log').set(log);
-    localLog = log;
+    saveTo(KEYS.LOG, log);
 }
+
 function addLog(action, moduleKey, info) {
     const log = getLog();
     log.push({ time: new Date().toLocaleString('fa-IR'), module: moduleKey, action, info });
@@ -211,12 +156,11 @@ function applyAppearance() {
     document.body.className = 'font-' + (settings.fontSize || 'medium');
 }
 
-/* ---------- ماژول‌ها ---------- */
 function getModule(key) {
     return getSchema().find(m => m.key === key);
 }
 
-/* ---------- رندر تب‌ها ---------- */
+/* ---------- تب‌ها ---------- */
 function renderTabs() {
     const nav = document.getElementById('tabs');
     nav.innerHTML = '';
@@ -268,7 +212,6 @@ function highlightTab(key) {
     }
 }
 
-/* ---------- فیلترها ---------- */
 function renderFilters() {
     const mod = getModule(currentModule);
     const filterBox = document.getElementById('filterBox');
@@ -290,7 +233,6 @@ function showForm(record = null) {
     mod.fields.forEach(field => {
         const wrapper = document.createElement('div');
         wrapper.style.margin = '5px 0';
-
         if (field.type === 'longtext') {
             const ta = document.createElement('textarea');
             ta.placeholder = field.name;
@@ -345,18 +287,15 @@ function showForm(record = null) {
         }
         form.appendChild(wrapper);
     });
-
     const saveBtn = document.createElement('button');
     saveBtn.textContent = editIndex === null ? 'ذخیره رکورد' : 'ذخیره تغییرات';
     saveBtn.onclick = saveRecord;
     form.appendChild(saveBtn);
-
     const cancelBtn = document.createElement('button');
     cancelBtn.textContent = 'انصراف';
     cancelBtn.style.background = '#6c757d';
     cancelBtn.onclick = () => { area.style.display = 'none'; editIndex = null; };
     form.appendChild(cancelBtn);
-
     area.appendChild(form);
 }
 
@@ -385,6 +324,7 @@ function saveRecord() {
     }
     setData(data);
     document.getElementById('formArea').style.display = 'none';
+    renderList();
 }
 
 function editRecord(index) {
@@ -405,6 +345,7 @@ function deleteRecord(index) {
     data[currentModule].splice(index, 1);
     setData(data);
     addLog('حذف (به سطل زباله)', currentModule, `رکورد ${index+1}`);
+    renderList();
 }
 
 /* ---------- نمایش لیست ---------- */
@@ -450,7 +391,7 @@ function renderList() {
     list.appendChild(container);
 }
 
-/* ---------- بخش تنظیمات (کامل) ---------- */
+/* ---------- تنظیمات (کامل) ---------- */
 function renderSettings() {
     const area = document.getElementById('settingsArea');
     area.innerHTML = '';
@@ -500,7 +441,6 @@ function renderSettings() {
     schema.forEach(mod => moduleSelect.appendChild(new Option(mod.name, mod.key)));
     const fieldsContainer = document.createElement('div');
     const statusContainer = document.createElement('div');
-
     const refreshFieldsStatuses = (modKey) => {
         const mod = schema.find(m => m.key === modKey);
         if (!mod) return;
@@ -521,7 +461,6 @@ function renderSettings() {
         addFieldBtn.textContent = 'افزودن فیلد';
         addFieldBtn.onclick = () => addFieldForm(modKey);
         fieldsContainer.appendChild(addFieldBtn);
-
         statusContainer.innerHTML = '<h4>وضعیت‌ها</h4>';
         mod.statuses.forEach((st, sIdx) => {
             const row = document.createElement('div');
@@ -545,7 +484,6 @@ function renderSettings() {
         };
         statusContainer.appendChild(addStatusBtn);
     };
-
     moduleSelect.onchange = (e) => refreshFieldsStatuses(e.target.value);
     sec2.appendChild(moduleSelect);
     sec2.appendChild(fieldsContainer);
@@ -691,7 +629,6 @@ function renderSettings() {
         URL.revokeObjectURL(url);
     };
     sec6.appendChild(exportBtn);
-
     const importLabel = document.createElement('label');
     importLabel.textContent = ' انتخاب فایل پشتیبان: ';
     const importInput = document.createElement('input');
@@ -822,14 +759,13 @@ function renderSettings() {
     sec10.innerHTML = '<h3>تنظیمات همگام‌سازی</h3><p>این قابلیت در آینده فعال خواهد شد.</p>';
     area.appendChild(sec10);
 
-    // پردازش کلیک‌های داخل تنظیمات
+    // پردازش کلیک‌ها
     area.addEventListener('click', (e) => {
         const btn = e.target.closest('button');
         if (!btn) return;
         const action = btn.dataset.action;
         const modKey = btn.dataset.key || btn.dataset.mod;
         if (!action) return;
-
         if (action === 'editModule') {
             const mod = schema.find(m => m.key === modKey);
             if (mod) {
@@ -926,7 +862,6 @@ function renderSettings() {
         }
     });
 
-    // مقداردهی اولیه
     if (schema.length > 0) {
         moduleSelect.value = schema[0].key;
         refreshFieldsStatuses(schema[0].key);
@@ -939,7 +874,6 @@ function renderSettings() {
     runReport();
 }
 
-/* ---------- فرم افزودن فیلد (تنظیمات) ---------- */
 function addFieldForm(modKey) {
     const name = prompt('نام فیلد:');
     if (!name) return;
@@ -955,7 +889,7 @@ function addFieldForm(modKey) {
     if (mod) {
         mod.fields.push(field);
         setSchema(schema);
-        const select = document.querySelector('#settingsArea select'); // اولین select
+        const select = document.querySelector('#settingsArea select');
         if (select) {
             select.value = modKey;
             select.dispatchEvent(new Event('change'));
@@ -965,10 +899,7 @@ function addFieldForm(modKey) {
 
 /* ---------- راه‌اندازی ---------- */
 document.getElementById('searchBox').oninput = renderList;
-loadInitialData();
-// کمی تأخیر برای اطمینان از بارگذاری اولیه
-setTimeout(() => {
-    renderTabs();
-    renderFilters();
-    renderList();
-}, 500);
+applyAppearance();
+renderTabs();
+renderFilters();
+renderList();
